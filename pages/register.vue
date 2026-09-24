@@ -37,7 +37,7 @@
                 <input
                   v-model="form.password"
                   :type="showPassword ? 'text' : 'password'"
-                  placeholder="8–20 символов, A-z, цифра, спецсимвол"
+                  placeholder="8–20 символов, Aa + цифра"
                   autocomplete="new-password"
                   required
                   class="input-field pl-12 pr-12"

@@ -21,8 +21,16 @@
       </p>
 
       <div class="mt-8 space-y-3">
+        <a
+          v-if="fromApp"
+          class="btn-primary block w-full text-center"
+          href="otter://premium/return"
+        >
+          Вернуться в приложение
+        </a>
         <button
-          class="btn-primary w-full"
+          class="w-full"
+          :class="fromApp ? 'btn-secondary' : 'btn-primary'"
           type="button"
           :disabled="loading"
           @click="refresh"
@@ -45,10 +53,12 @@ import { getApiErrorMessage } from '~/utils/api'
 
 definePageMeta({ layout: false })
 
+const route = useRoute()
 const authStore = useAuthStore()
 const premiumStore = usePremiumStore()
 const loading = ref(false)
 const error = ref('')
+const fromApp = ref(false)
 
 const expiresLabel = computed(() => {
   const value = premiumStore.expiresAt
@@ -83,6 +93,21 @@ async function refresh() {
 }
 
 onMounted(() => {
+  const source = String(route.query.source || '').toLowerCase()
+  let flagged = false
+  try {
+    flagged = sessionStorage.getItem('otter.premium.from_app') === '1'
+    if (flagged) sessionStorage.removeItem('otter.premium.from_app')
+  }
+  catch {
+    /* ignore */
+  }
+  fromApp.value =
+    flagged ||
+    source === 'app' ||
+    source === 'desktop' ||
+    source === 'android' ||
+    source === 'windows'
   void refresh()
 })
 </script>

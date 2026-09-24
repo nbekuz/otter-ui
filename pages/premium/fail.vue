@@ -10,7 +10,18 @@
       </p>
 
       <div class="mt-8 space-y-3">
-        <NuxtLink to="/app/settings?openPremium=1" class="btn-primary block w-full text-center">
+        <a
+          v-if="fromApp"
+          class="btn-primary block w-full text-center"
+          href="otter://premium/return"
+        >
+          Вернуться в приложение
+        </a>
+        <NuxtLink
+          to="/app/settings?openPremium=1"
+          class="block w-full text-center"
+          :class="fromApp ? 'btn-secondary' : 'btn-primary'"
+        >
           Попробовать снова
         </NuxtLink>
         <NuxtLink to="/app" class="btn-secondary block w-full text-center">
@@ -23,4 +34,25 @@
 
 <script setup lang="ts">
 definePageMeta({ layout: false })
+
+const route = useRoute()
+const fromApp = ref(false)
+
+onMounted(() => {
+  const source = String(route.query.source || '').toLowerCase()
+  let flagged = false
+  try {
+    flagged = sessionStorage.getItem('otter.premium.from_app') === '1'
+    if (flagged) sessionStorage.removeItem('otter.premium.from_app')
+  }
+  catch {
+    /* ignore */
+  }
+  fromApp.value =
+    flagged ||
+    source === 'app' ||
+    source === 'desktop' ||
+    source === 'android' ||
+    source === 'windows'
+})
 </script>

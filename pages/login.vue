@@ -216,7 +216,7 @@
             <p class="mb-2 text-sm text-sber-gray">
               Новый пароль для <span class="font-medium text-sber-black">{{ forgotEmail }}</span>
             </p>
-            <p class="mb-3 text-xs text-sber-gray">8–20 символов: заглавная и строчная латинские буквы, цифра и один специальный символ.</p>
+            <p class="mb-3 text-xs text-sber-gray">8–20 символов: заглавная и строчная латинские буквы и цифра.</p>
             <div class="relative mb-2">
               <Lock class="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-sber-gray" />
               <input

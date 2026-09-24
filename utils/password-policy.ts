@@ -3,6 +3,7 @@ export const PASSWORD_MIN_LENGTH = 8
 export const PASSWORD_MAX_LENGTH = 20
 
 /**
+ * Rules: 8–20 chars, ≥1 lowercase, ≥1 uppercase Latin letter, ≥1 digit.
  * `@returns` xatolik matni yoki `null` (to‘g‘ri bo‘lsa)
  */
 export function validateNewPassword(password: string): string | null {
@@ -20,10 +21,6 @@ export function validateNewPassword(password: string): string | null {
   }
   if (!/\d/.test(password)) {
     return 'Пароль должен содержать минимум одну цифру'
-  }
-  // Harflar va raqamlardan tashqari kamida bitta belgi (#, !, %, bo‘sh joy va h.k.)
-  if (!/[^A-Za-z0-9]/.test(password)) {
-    return 'Пароль должен содержать минимум один специальный символ (!, @, # и т.п.)'
   }
   return null
 }

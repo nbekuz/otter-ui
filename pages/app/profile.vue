@@ -140,7 +140,7 @@
       <Transition name="modal">
         <div v-if="passwordModal" class="app-modal px-5 py-5" @click.stop>
           <h3 class="mb-2 text-lg font-bold text-sber-black">Сменить пароль</h3>
-          <p class="mb-4 text-xs text-sber-gray">Новый: 8–20 символов, Aa + цифра + спецсимвол (!, @ …).</p>
+          <p class="mb-4 text-xs text-sber-gray">Новый: 8–20 символов, Aa + цифра.</p>
           <div class="relative mb-2">
             <input
               v-model="passwordForm.next"

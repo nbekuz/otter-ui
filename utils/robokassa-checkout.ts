@@ -6,15 +6,18 @@ export function openRobokassaCheckout(options: {
   checkoutUrl?: string
   paymentUrl?: string
   params?: Record<string, string>
+  /** Default `_blank`. Use `_self` when returning from the mobile/desktop app. */
+  target?: '_blank' | '_self'
 }) {
   const params = options.params
   const action = (options.paymentUrl || options.checkoutUrl || '').split('?')[0]
+  const target = options.target ?? '_blank'
 
   if (params && Object.keys(params).length > 0 && action) {
     const form = document.createElement('form')
     form.method = 'POST'
     form.action = action
-    form.target = '_blank'
+    form.target = target
     form.acceptCharset = 'UTF-8'
     form.style.display = 'none'
     for (const [name, value] of Object.entries(params)) {
@@ -32,6 +35,10 @@ export function openRobokassaCheckout(options: {
   }
 
   if (options.checkoutUrl) {
+    if (target === '_self') {
+      window.location.assign(options.checkoutUrl)
+      return
+    }
     window.open(options.checkoutUrl, '_blank', 'noopener,noreferrer')
   }
 }
