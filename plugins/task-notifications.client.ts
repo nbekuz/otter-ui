@@ -60,11 +60,16 @@ export default defineNuxtPlugin((nuxtApp) => {
     }
   }
 
+  function presentInAppReminder(taskId: string, title?: string) {
+    const { showReminderFromTask } = useTaskReminderToast()
+    showReminderFromTask({ taskId, title })
+  }
+
   function checkDueNotifications() {
     if (!settingsStore.appSettings.notifications) return
-    if (!('Notification' in window) || Notification.permission !== 'granted') return
 
     const now = dayjs()
+    const canBrowserNotify = 'Notification' in window && Notification.permission === 'granted'
 
     for (const task of collectTasks()) {
       if (task.completed || task.notification === undefined || task.notification === '') continue
@@ -78,14 +83,21 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (now.isBefore(notifyAt) || now.diff(notifyAt, 'minute') > 5) continue
 
       firedKeys.add(dueKey)
-      showBrowserNotification(`${BRAND_NAME} — напоминание`, task.title, dueKey, task.id)
+      presentInAppReminder(task.id, task.title)
+      if (canBrowserNotify) {
+        showBrowserNotification(`${BRAND_NAME} — напоминание`, task.title, dueKey, task.id)
+      }
+      else {
+        void useSoundsStore().playFeedbackSound('notification')
+      }
     }
   }
 
   async function pollServerDueReminders() {
     if (!getAccessToken()) return
     if (!settingsStore.appSettings.notifications) return
-    if (!('Notification' in window) || Notification.permission !== 'granted') return
+
+    const canBrowserNotify = 'Notification' in window && Notification.permission === 'granted'
 
     try {
       const due = await apiGet<Array<{ id?: number; task_id?: number; title?: string; task?: number }>>('reminders/due/')
@@ -93,18 +105,20 @@ export default defineNuxtPlugin((nuxtApp) => {
         const taskId = String(item.task_id ?? item.task ?? item.id ?? '')
         if (!taskId || ackedDueIds.has(taskId)) continue
         ackedDueIds.add(taskId)
-        showBrowserNotification(
-          `${BRAND_NAME} — напоминание`,
-          item.title || 'Напоминание о задаче',
-          `due-${taskId}`,
-          taskId,
-        )
-        try {
-          await apiPost(`reminders/${taskId}/ack/`, {})
+        const title = item.title || 'Напоминание о задаче'
+        presentInAppReminder(taskId, title)
+        if (canBrowserNotify) {
+          showBrowserNotification(
+            `${BRAND_NAME} — напоминание`,
+            title,
+            `due-${taskId}`,
+            taskId,
+          )
         }
-        catch {
-          /* ignore */
+        else {
+          void useSoundsStore().playFeedbackSound('notification')
         }
+        // Do not ack here — user may still act via in-app card (snooze/complete).
       }
     }
     catch {
