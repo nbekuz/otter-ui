@@ -125,14 +125,17 @@ export function preferClientSchedule(fromApi: Task, client: Partial<Task>): Task
   const has = <K extends keyof Task>(key: K) =>
     Object.prototype.hasOwnProperty.call(client, key) && client[key] !== undefined
 
+  const repeat = has('repeat') && client.repeat ? client.repeat : fromApi.repeat
+  const noRepeat = repeat === 'none'
+
   return {
     ...fromApi,
     dueDate: has('dueDate') ? client.dueDate : fromApi.dueDate,
     dueTime: has('dueTime') ? client.dueTime : fromApi.dueTime,
     duration: has('duration') ? client.duration : fromApi.duration,
-    repeat: has('repeat') && client.repeat ? client.repeat : fromApi.repeat,
-    repeatDays: has('repeatDays') ? client.repeatDays : fromApi.repeatDays,
-    repeatCustom: has('repeatCustom') ? client.repeatCustom : fromApi.repeatCustom,
+    repeat,
+    repeatDays: noRepeat ? undefined : (has('repeatDays') ? client.repeatDays : fromApi.repeatDays),
+    repeatCustom: noRepeat ? undefined : (has('repeatCustom') ? client.repeatCustom : fromApi.repeatCustom),
   }
 }
 

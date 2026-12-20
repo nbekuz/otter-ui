@@ -5,7 +5,7 @@ import type { ApiMatrixBlock, ApiTask, ApiTaskGroup } from '~/types/mobile-api'
 import { apiDelete, apiGet, apiPatch, apiPost, getApiErrorCode, getApiErrorMessage } from '~/utils/api'
 import { apiMatrixBlockToUi, apiTaskToUi, dataUrlToFile, groupKeyToUi, preferClientSchedule, uiTaskToApiPayload, uiTaskToFormData } from '~/utils/task-mapper'
 import { computeNextOccurrenceDate, expandTasksForDate, expandTasksForRange, isRecurringTask } from '~/utils/recurrence'
-import { resolveTaskWeekdays } from '~/utils/repeat-weekdays'
+import { recurringRepeatFields, resolveTaskWeekdays } from '~/utils/repeat-weekdays'
 
 type GroupKey = 'overdue' | 'today' | 'tomorrow' | 'later' | 'nodate' | 'completed'
 
@@ -145,10 +145,8 @@ export const useTasksStore = defineStore('tasks', () => {
     const fromCalendar = calendarTasks.value.find(t => t.id === realId)
     if (!fromGrouped) return fromCalendar
     if (!fromCalendar) return fromGrouped
-    // Calendar drag updates calendarTasks first — prefer fresher schedule on complete.
-    if (taskScheduleKey(fromGrouped) !== taskScheduleKey(fromCalendar)) {
-      return fromCalendar
-    }
+    // Grouped is updated on every save. A stale calendar copy must not win,
+    // or the next PATCH writes an old «повтор» back onto the task.
     return fromGrouped
   }
 
@@ -162,6 +160,11 @@ export const useTasksStore = defineStore('tasks', () => {
       task.title,
       task.priority,
       task.matrixBlock,
+      task.repeat ?? 'none',
+      (task.repeatDays || []).join(','),
+      task.repeatCustom?.interval ?? '',
+      task.repeatCustom?.unit ?? '',
+      (task.repeatCustom?.weekdays || []).join(','),
     ].join('|')
   }
 
@@ -564,26 +567,6 @@ export const useTasksStore = defineStore('tasks', () => {
     }
   }
 
-  function recurringRepeatFields(source: Task) {
-    const weekdays = resolveTaskWeekdays(source)
-    if (!weekdays.length) {
-      return {
-        repeat: source.repeat,
-        repeatDays: source.repeatDays,
-        repeatCustom: source.repeatCustom,
-      }
-    }
-    return {
-      repeat: 'custom' as const,
-      repeatDays: weekdays,
-      repeatCustom: {
-        interval: source.repeatCustom?.interval || 1,
-        unit: source.repeatCustom?.unit || 'week',
-        weekdays,
-      },
-    }
-  }
-
   async function finalizeNextRecurringTask(
     nextApi: ApiTask,
     enrichedExisting: Task,
@@ -777,6 +760,9 @@ export const useTasksStore = defineStore('tasks', () => {
     }
     upsertTaskInState(task)
     await refreshTaskLists(refresh)
+    // A calendar refresh used to keep the previous object when the clock
+    // matched, which put «повтор» back after the user turned it off.
+    upsertTaskInState(task)
     return task
   }
 
@@ -854,8 +840,12 @@ export const useTasksStore = defineStore('tasks', () => {
       task = {
         ...task,
         repeat: scheduleSnapshot.repeat ?? task.repeat,
-        repeatDays: scheduleSnapshot.repeatDays ?? task.repeatDays,
-        repeatCustom: scheduleSnapshot.repeatCustom ?? task.repeatCustom,
+        repeatDays: (scheduleSnapshot.repeat ?? task.repeat) === 'none'
+          ? undefined
+          : (scheduleSnapshot.repeatDays ?? task.repeatDays),
+        repeatCustom: (scheduleSnapshot.repeat ?? task.repeat) === 'none'
+          ? undefined
+          : (scheduleSnapshot.repeatCustom ?? task.repeatCustom),
       }
       upsertTaskInState(task)
 

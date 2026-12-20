@@ -121,7 +121,7 @@
       >
         <!-- Untimed tasks: pinned above scroll (default ~3 rows, resizable) -->
         <div
-          v-if="dayUntimedTasks.length"
+          v-if="dayUntimedTasks.length || draggingWeekTaskId"
           class="z-30 shrink-0 border-b border-sber-gray-mid bg-white shadow-sm"
         >
           <div class="flex items-center justify-between px-3 pt-2">
@@ -150,6 +150,9 @@
                 draggable="true"
                 @dragstart.stop="startWeekTaskDrag($event, task.id)"
                 @dragend="endWeekTaskDrag"
+                @dragenter.prevent
+                @dragover.prevent
+                @drop.prevent.stop="handleUntimedDayDrop($event, calendarStore.currentDate)"
                 @click.stop="handleTaskCardClick(resolveRealTaskId(task.id))"
               >
                 <button
@@ -198,15 +201,21 @@
               </div>
               <div
                 class="flex-1 cursor-pointer border-t border-sber-gray-mid"
-                @click.stop="openNewTaskFromCalendar(h)"
+                @click.stop="openNewTaskFromDayHour($event, h)"
                 @dragenter.prevent
                 @dragover.prevent
-                @drop.prevent.stop="handleDayHourDrop($event, h)"
+                @drop.prevent.stop="handleDayTimelineDrop($event)"
               />
             </div>
             <div class="border-t border-sber-gray-mid" />
 
-            <div class="pointer-events-none absolute bottom-0 left-14 right-0 top-0">
+            <div
+              class="absolute bottom-0 left-14 right-0 top-0"
+              :class="draggingWeekTaskId ? 'pointer-events-auto' : 'pointer-events-none'"
+              @dragenter.prevent
+              @dragover.prevent
+              @drop.prevent.stop="handleDayTimelineDrop($event)"
+            >
               <div
                 v-for="task in dayTimelineTasks"
                 :key="task.id"
@@ -220,6 +229,9 @@
                   backgroundColor: getPriorityColor(task.priority) + '20',
                   borderLeft: `3px solid ${getPriorityColor(task.priority)}`,
                 }"
+                @dragenter.prevent
+                @dragover.prevent
+                @drop.prevent.stop="handleDayTimelineDrop($event)"
                 @pointerdown.stop.prevent="startTaskMove($event, task)"
                 @click.stop.prevent="handleTaskCardClick(task.id)"
               >
@@ -290,7 +302,7 @@
             </div>
           </div>
 
-          <template v-if="weekHasUntimedTasks">
+          <template v-if="weekHasUntimedTasks || draggingWeekTaskId">
             <div class="flex gap-1">
               <div class="w-14 flex-shrink-0 pt-1 text-right text-[10px] font-semibold uppercase leading-tight text-sber-gray">
                 Без<br>вр.
@@ -318,6 +330,9 @@
                   draggable="true"
                   @dragstart.stop="startWeekTaskDrag($event, task.id)"
                   @dragend="endWeekTaskDrag"
+                  @dragenter.prevent
+                  @dragover.prevent
+                  @drop.prevent.stop="handleUntimedDayDrop($event, day.date)"
                   @click.stop="handleTaskCardClick(resolveRealTaskId(task.id))"
                 >
                   <button
@@ -374,9 +389,15 @@
                   :key="h"
                   class="cursor-pointer border-t border-sber-gray-mid first:border-t-0"
                   :style="{ height: `${weekHourHeightPx}px` }"
-                  @click="openNewTaskFromWeekCell(day.date, h)"
+                  @click="openNewTaskFromWeekCell($event, day.date, h)"
                 />
-                <div class="pointer-events-none absolute inset-0">
+                <div
+                  class="absolute inset-0"
+                  :class="draggingWeekTaskId ? 'pointer-events-auto' : 'pointer-events-none'"
+                  @dragenter.prevent
+                  @dragover.prevent
+                  @drop.prevent.stop="handleWeekDayColumnDrop($event, day.date)"
+                >
                   <div
                     v-for="task in getWeekDayTimelineTasks(day.date)"
                     :key="`w-task-${task.id}`"
@@ -390,6 +411,9 @@
                       backgroundColor: getPriorityColor(task.priority) + '22',
                       borderLeft: `3px solid ${getPriorityColor(task.priority)}`,
                     }"
+                    @dragenter.prevent
+                    @dragover.prevent
+                    @drop.prevent.stop="handleWeekDayColumnDrop($event, day.date)"
                     @pointerdown.stop.prevent="startTaskMove($event, task)"
                     @click.stop.prevent="handleTaskCardClick(resolveRealTaskId(task.id))"
                   >
@@ -457,6 +481,7 @@
             ]"
             @dragenter.prevent
             @dragover.prevent
+            :data-month-date="cell.date"
             @drop.prevent.stop="handleMonthCellDrop($event, cell.date)"
             @click="handleMonthCellClick(cell.date, $event)"
           >
@@ -482,6 +507,9 @@
                 draggable="true"
                 @dragstart.stop="startWeekTaskDrag($event, task.id)"
                 @dragend="endWeekTaskDrag"
+                @dragenter.prevent
+                @dragover.prevent
+                @drop.prevent.stop="handleMonthCellDrop($event, cell.date)"
                 @click.stop="handleTaskCardClick(resolveRealTaskId(task.id))"
               >
                 {{ task.title }}
@@ -1218,15 +1246,62 @@ function openNewTaskFromMonthCell(date: string) {
   navigateTo(`/app/new-task?returnTo=${returnTo}&dueDate=${date}`)
 }
 
-function openNewTaskFromWeekCell(date: string, hour: number) {
-  const slotStart = `${String(hour).padStart(2, '0')}:00`
+function slotStartFromHourClick(event: MouseEvent, hour: number, hourHeightPx: number) {
+  const cell = event.currentTarget as HTMLElement | null
+  const rect = cell?.getBoundingClientRect()
+  const offsetY = rect ? event.clientY - rect.top : 0
+  const raw = hour * 60 + Math.floor((offsetY / hourHeightPx) * 60)
+  const snapped = Math.max(0, Math.min(23 * 60 + 55, roundToStep(raw, 5)))
+  return formatMinutesToTime(snapped)
+}
+
+function openNewTaskFromDayHour(event: MouseEvent, hour: number) {
+  navigateTo(buildNewTaskFromCalendarQuery(slotStartFromHourClick(event, hour, dayHourHeightPx)))
+}
+
+function openNewTaskFromWeekCell(event: MouseEvent, date: string, hour: number) {
+  const slotStart = slotStartFromHourClick(event, hour, weekHourHeightPx)
   const returnTo = encodeURIComponent(`/app/calendar?view=week&date=${date}`)
   const slotEnd = defaultDurationEnd(slotStart)
   navigateTo(`/app/new-task?returnTo=${returnTo}&dueDate=${date}&dueTime=${slotStart}&durationStart=${slotStart}&durationEnd=${slotEnd}`)
 }
 
-function handleDayHourDrop(event: DragEvent, hour: number) {
-  handleWeekCellDrop(event, calendarStore.currentDate, hour)
+function minutesFromTimelineDrop(event: DragEvent, timeline: HTMLElement | null, hourHeightPx: number, firstHour: number) {
+  if (!timeline) return firstHour * 60
+  const rect = timeline.getBoundingClientRect()
+  const offsetY = Math.max(0, event.clientY - rect.top)
+  const raw = firstHour * 60 + Math.floor((offsetY / hourHeightPx) * 60)
+  return Math.max(0, Math.min(23 * 60 + 55, snapMinutes(raw)))
+}
+
+function applyTimedDrop(task: Task, date: string, startMinutes: number) {
+  const durationMinutes = getTaskDurationMinutes(task)
+  const nextStartMinutes = Math.max(0, Math.min(startMinutes, 24 * 60 - durationMinutes))
+  const nextStart = formatMinutesToTime(nextStartMinutes)
+  const nextEnd = formatMinutesToTime(Math.min(24 * 60 - 1, nextStartMinutes + durationMinutes))
+  void tasksStore.updateTask(task.id, {
+    dueDate: date,
+    dueTime: nextStart,
+    duration: { start: nextStart, end: nextEnd },
+    isAllDay: false,
+  }, {
+    grouped: false,
+    calendar: true,
+    matrix: false,
+  })
+  draggingWeekTaskId.value = null
+}
+
+function handleDayTimelineDrop(event: DragEvent) {
+  const draggedTaskId = readDraggedTaskId(event)
+  if (!draggedTaskId) return
+  const task = findDraggedTask(draggedTaskId)
+  if (!task) {
+    draggingWeekTaskId.value = null
+    return
+  }
+  const start = minutesFromTimelineDrop(event, dayTimelineRef.value, dayHourHeightPx, 0)
+  applyTimedDrop(task, calendarStore.currentDate, start)
 }
 
 // Month cells
@@ -1301,11 +1376,6 @@ function buildNewTaskFromCalendarQuery(slotStart: string) {
   return `/app/new-task?returnTo=${returnTo}&dueDate=${calendarStore.currentDate}&dueTime=${slotStart}&durationStart=${slotStart}&durationEnd=${slotEnd}`
 }
 
-function openNewTaskFromCalendar(hour: number) {
-  const slotStart = `${String(hour).padStart(2, '0')}:00`
-  navigateTo(buildNewTaskFromCalendarQuery(slotStart))
-}
-
 function openNewTaskFromDayTimeline(event: MouseEvent) {
   const container = dayTimelineRef.value
   if (!container) return
@@ -1369,50 +1439,18 @@ function handleUntimedDayDrop(event: DragEvent, date: string) {
 }
 
 function handleWeekDayColumnDrop(event: DragEvent, date: string) {
-  const column = event.currentTarget as HTMLElement | null
-  if (!column) return
-  const rect = column.getBoundingClientRect()
-  const offsetY = Math.max(0, event.clientY - rect.top)
-  const hourIndex = Math.min(
-    visibleWeekHours.value.length - 1,
-    Math.max(0, Math.floor(offsetY / weekHourHeightPx)),
-  )
-  const hour = visibleWeekHours.value[hourIndex] ?? Math.floor(offsetY / weekHourHeightPx)
-  handleWeekCellDrop(event, date, hour)
-}
-
-function handleWeekCellDrop(event: DragEvent, date: string, hour: number) {
   const draggedTaskId = readDraggedTaskId(event)
   if (!draggedTaskId) return
-
   const task = findDraggedTask(draggedTaskId)
   if (!task) {
     draggingWeekTaskId.value = null
     return
   }
-
-  const scheduleStart = getTaskScheduleStart(task)
-  const currentMinutes = scheduleStart ? parseTimeToMinutes(scheduleStart) % 60 : 0
-  const nextStartMinutes = hour * 60 + currentMinutes
-  const durationMinutes = getTaskDurationMinutes(task)
-  const dayEndMinutes = 24 * 60 - 1
-  const nextEndMinutes = Math.min(nextStartMinutes + durationMinutes, dayEndMinutes)
-  const nextStart = formatMinutesToTime(nextStartMinutes)
-  const nextEnd = formatMinutesToTime(Math.max(nextStartMinutes + 5, nextEndMinutes))
-
-  const updates: Partial<Task> = {
-    dueDate: date,
-    dueTime: nextStart,
-    duration: { start: nextStart, end: nextEnd },
-    isAllDay: false,
-  }
-
-  void tasksStore.updateTask(task.id, updates, {
-    grouped: false,
-    calendar: true,
-    matrix: false,
-  })
-  draggingWeekTaskId.value = null
+  const column = (event.currentTarget as HTMLElement | null)?.closest('[data-week-date]') as HTMLElement | null
+    ?? (event.currentTarget as HTMLElement | null)
+  const firstHour = visibleWeekHours.value[0] ?? 0
+  const start = minutesFromTimelineDrop(event, column, weekHourHeightPx, firstHour)
+  applyTimedDrop(task, date, start)
 }
 
 function handleMonthCellDrop(event: DragEvent, date: string) {

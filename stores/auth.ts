@@ -10,6 +10,15 @@ import {
 } from '~/utils/auth-session'
 import { resolveMediaUrl } from '~/utils/media'
 import { registerWebFcmDevice, unregisterWebFcmDevice } from '~/utils/fcm-devices'
+
+/** After login, return to app checkout when the pay page asked for it. */
+function postLoginPath() {
+  const redirect = String(useRoute().query.redirect || '')
+  if (redirect.startsWith('/premium/pay') && !redirect.startsWith('//')) {
+    return redirect
+  }
+  return '/app'
+}
 import { getFirebaseApp } from '~/lib/firebase'
 import type { FirebaseOptions } from 'firebase/app'
 
@@ -149,7 +158,7 @@ export const useAuthStore = defineStore('auth', () => {
     applyTokens(response.tokens)
     await fetchMyProfile()
     void syncPushDevice()
-    navigateTo('/app')
+    navigateTo(postLoginPath())
   }
 
   async function register(
@@ -192,8 +201,7 @@ export const useAuthStore = defineStore('auth', () => {
     setSession(response.user, response.tokens)
     await fetchMyProfile()
     void syncPushDevice()
-    console.log('[otter:google] navigateTo(/app)')
-    navigateTo('/app')
+    navigateTo(postLoginPath())
   }
 
   async function forgotPassword(email: string) {

@@ -169,6 +169,12 @@ export default defineNuxtPlugin((nuxtApp) => {
     }
   })
 
+  window.addEventListener('otter-notification-permission', () => {
+    void syncPushIfLoggedIn()
+    void checkDueNotifications()
+    void pollServerDueReminders()
+  })
+
   nuxtApp.hook('app:unmounted', () => {
     window.clearInterval(localTimer)
     window.clearInterval(dueTimer)

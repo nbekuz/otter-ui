@@ -29,6 +29,34 @@ export function resolveTaskWeekdays(task: Pick<Task, 'repeatDays' | 'repeatCusto
   return []
 }
 
+/** Repeat fields for the next occurrence. «Без повтора» must stay off. */
+export function recurringRepeatFields(source: Pick<Task, 'repeat' | 'repeatDays' | 'repeatCustom'>) {
+  if (!source.repeat || source.repeat === 'none') {
+    return {
+      repeat: 'none' as const,
+      repeatDays: undefined,
+      repeatCustom: undefined,
+    }
+  }
+  const weekdays = resolveTaskWeekdays(source)
+  if (!weekdays.length) {
+    return {
+      repeat: source.repeat,
+      repeatDays: source.repeatDays,
+      repeatCustom: source.repeatCustom,
+    }
+  }
+  return {
+    repeat: 'custom' as const,
+    repeatDays: weekdays,
+    repeatCustom: {
+      interval: source.repeatCustom?.interval || 1,
+      unit: source.repeatCustom?.unit || 'week',
+      weekdays,
+    },
+  }
+}
+
 /** @deprecated No-op — backend persists `repeat_weekdays`. */
 export function persistTaskRepeatWeekdays(_task: unknown) {
   /* intentionally empty */

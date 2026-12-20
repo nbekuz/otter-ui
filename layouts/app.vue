@@ -161,6 +161,16 @@
         :class="isDarkTheme ? 'bg-[#0f1115] lg:border lg:border-[#2a303a]' : 'bg-white lg:border lg:border-[#e9ebf1] lg:shadow-[0_20px_48px_rgba(15,23,42,0.10)]'"
       >
         <div class="flex min-h-dvh flex-col lg:h-full lg:min-h-0 lg:overflow-y-auto">
+          <button
+            v-if="showNotificationPermission"
+            type="button"
+            class="mx-3 mt-3 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm font-semibold lg:mx-4"
+            :class="isDarkTheme ? 'bg-[#1d2430] text-white' : 'bg-emerald-50 text-sber-black'"
+            @click="enableDesktopNotifications"
+          >
+            <span>Включите уведомления, чтобы получать напоминания</span>
+            <span class="shrink-0 text-sber-green">Включить</span>
+          </button>
           <slot />
         </div>
 
@@ -357,4 +367,35 @@ const sidebarEnabled = computed(() => {
 function openNewTask() {
   navigateTo(`/app/new-task?returnTo=${encodeURIComponent(route.fullPath)}`)
 }
+
+const notificationPermission = ref<NotificationPermission | 'unsupported'>('unsupported')
+
+const showNotificationPermission = computed(() =>
+  settingsStore.appSettings.notifications !== false
+  && notificationPermission.value === 'default',
+)
+
+function refreshNotificationPermission() {
+  if (!import.meta.client || !('Notification' in window)) {
+    notificationPermission.value = 'unsupported'
+    return
+  }
+  notificationPermission.value = Notification.permission
+}
+
+async function enableDesktopNotifications() {
+  if (!('Notification' in window)) return
+  try {
+    notificationPermission.value = await Notification.requestPermission()
+    if (notificationPermission.value === 'granted') {
+      await enableWebPushNotifications()
+      window.dispatchEvent(new CustomEvent('otter-notification-permission'))
+    }
+  }
+  catch {
+    refreshNotificationPermission()
+  }
+}
+
+onMounted(refreshNotificationPermission)
 </script>

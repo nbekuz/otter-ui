@@ -61,9 +61,34 @@ export default defineNuxtPlugin(() => {
     notificationsStore.applyCreated(notification, unreadCount)
     if (!notificationsEnabled()) return
 
-    // Compact in-app message only — no browser Notification popup on web.
     showReminder(notification)
     void useSoundsStore().playFeedbackSound('notification')
+    if (
+      import.meta.client
+      && 'Notification' in window
+      && Notification.permission === 'granted'
+    ) {
+      try {
+        const title = notification.title || 'Оттер — напоминание'
+        const body = notification.body || notification.data?.task_title || ''
+        const n = new Notification(title, {
+          body,
+          tag: `reminder-${notification.id || notification.data?.task_id || ''}`,
+          silent: true,
+        })
+        const taskId = notification.data?.task_id
+          || (notification.task != null ? String(notification.task) : '')
+        n.onclick = () => {
+          window.focus()
+          if (taskId) {
+            void navigateTo({ path: '/app/new-task', query: { id: taskId, returnTo: '/app' } })
+          }
+        }
+      }
+      catch {
+        /* ignore */
+      }
+    }
   }
 
   function handleEvent(msg: NotificationsWsEvent) {
