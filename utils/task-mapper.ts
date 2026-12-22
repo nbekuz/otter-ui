@@ -311,7 +311,9 @@ export function uiTaskToFormData(
   for (const [key, value] of Object.entries(payload)) {
     if (value === null || value === undefined) continue
     if (Array.isArray(value)) {
-      formData.append(key, JSON.stringify(value))
+      // Multipart cannot carry a JSON array. DRF reads repeated keys as a list;
+      // a string "[]" is treated as one invalid weekday and the save returns 400.
+      for (const item of value) formData.append(key, String(item))
       continue
     }
     formData.append(key, String(value))

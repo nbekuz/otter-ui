@@ -141,9 +141,27 @@ export function getApiErrorMessage(error: unknown, fallback = 'Ошибка за
   }
   const firstKey = Object.keys(data)[0]
   const firstVal = firstKey ? data[firstKey] : null
-  if (Array.isArray(firstVal) && typeof firstVal[0] === 'string') return firstVal[0]
-  if (typeof firstVal === 'string') return firstVal
+  const nested = firstApiErrorText(firstVal)
+  if (nested) return nested
   return fallback
+}
+
+function firstApiErrorText(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const text = firstApiErrorText(item)
+      if (text) return text
+    }
+    return undefined
+  }
+  if (value && typeof value === 'object') {
+    for (const nested of Object.values(value as Record<string, unknown>)) {
+      const text = firstApiErrorText(nested)
+      if (text) return text
+    }
+  }
+  return undefined
 }
 
 export async function apiGet<T>(url: string, config?: AxiosRequestConfig) {
