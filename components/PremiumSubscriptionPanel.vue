@@ -69,7 +69,7 @@
         :disabled="actionLoading"
         @click="cancelModal = true"
       >
-        {{ actionLoading ? 'Отмена…' : 'Отменить автопродление' }}
+        {{ actionLoading ? 'Отмена…' : 'Отменить подписку' }}
       </button>
       <button
         class="btn-secondary mt-2 w-full"
@@ -194,7 +194,7 @@
       </Transition>
       <Transition name="modal">
         <div v-if="cancelModal" class="app-modal px-5 py-5" @click.stop>
-          <h3 class="text-lg font-bold text-sber-black">Отменить автопродление?</h3>
+          <h3 class="text-lg font-bold text-sber-black">Отменить подписку?</h3>
           <p class="mt-2 text-sm leading-relaxed text-sber-gray">
             Автоматические списания прекратятся. Доступ к Premium сохранится до конца оплаченного периода.
           </p>

@@ -26,7 +26,7 @@
           {{ busy ? 'Открываем оплату…' : 'Оплатить' }}
         </button>
         <NuxtLink
-          v-if="needsLogin"
+          v-if="needsLogin && !handoffInProgress"
           class="btn-primary block w-full text-center"
           :to="loginRedirect"
         >
@@ -52,19 +52,24 @@
 
 <script setup lang="ts">
 import { getApiErrorMessage } from '~/utils/api'
-import { setAuthTokens } from '~/utils/auth-session'
 import { openRobokassaCheckout } from '~/utils/robokassa-checkout'
+import { getAccessToken } from '~/utils/auth-session'
+import {
+  applyPremiumHandoffTokens,
+  readQueryToken,
+} from '~/utils/premium-handoff'
 
 definePageMeta({ layout: false })
 
 const route = useRoute()
-const router = useRouter()
 const authStore = useAuthStore()
 const premiumStore = usePremiumStore()
 
 const busy = ref(false)
 const error = ref('')
 const started = ref(false)
+const handoffInProgress = ref(false)
+const handoffSettled = ref(false)
 
 const tariff = computed(() => {
   const raw = String(route.query.tariff || '').trim()
@@ -81,10 +86,18 @@ const fromApp = computed(() => {
   return source === 'app' || source === 'desktop' || source === 'android' || source === 'windows'
 })
 
-const needsLogin = computed(() => !authStore.isLoggedIn)
+const handoffAccess = computed(() => readQueryToken(route.query.access_token))
+const needsLogin = computed(() => {
+  if (authStore.isLoggedIn || handoffInProgress.value) return false
+  if (handoffAccess.value && !handoffSettled.value) return false
+  return true
+})
 const canRetry = computed(() => authStore.isLoggedIn && !!error.value && !busy.value)
 
 const statusMessage = computed(() => {
+  if (handoffInProgress.value || (handoffAccess.value && !handoffSettled.value)) {
+    return 'Входим в аккаунт из приложения и готовим оплату Robokassa…'
+  }
   if (needsLogin.value) {
     return 'Чтобы оплатить выбранный тариф, войдите в тот же аккаунт, что и в приложении.'
   }
@@ -109,34 +122,44 @@ const loginRedirect = computed(() => ({
 
 const appReturnHref = computed(() => 'otter://premium/return')
 
+function stripTokensFromAddressBar() {
+  if (!import.meta.client) return
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('access_token') && !url.searchParams.has('refresh_token')) return
+  url.searchParams.delete('access_token')
+  url.searchParams.delete('refresh_token')
+  const next = `${url.pathname}${url.search}${url.hash}`
+  window.history.replaceState(window.history.state, '', next)
+}
+
 async function applyAppTokensFromQuery() {
-  const access = String(route.query.access_token || '').trim()
-  if (!access) return false
+  const applied = applyPremiumHandoffTokens(route.query as Record<string, unknown>)
+  if (applied) authStore.syncTokensFromStorage()
+  if (!applied && !getAccessToken()) return false
 
-  const refresh = String(route.query.refresh_token || '').trim()
-  setAuthTokens({
-    access,
-    refresh: refresh || access,
-  })
+  // Strip without a router navigation. A replace() re-enters auth middleware and
+  // can abort the in-flight profile request, which previously logged the user out.
+  stripTokensFromAddressBar()
+
+  if (applied || getAccessToken()) {
+    try {
+      await authStore.fetchMyProfile()
+    }
+    catch {
+      // Profile optional for checkout; token may still be valid for premium API.
+    }
+  }
+  return !!getAccessToken()
+}
+
+if (import.meta.client && handoffAccess.value) {
+  handoffInProgress.value = true
+  applyPremiumHandoffTokens(route.query as Record<string, unknown>)
   authStore.syncTokensFromStorage()
-
-  // Strip tokens from the address bar ASAP.
-  const nextQuery = { ...route.query }
-  delete nextQuery.access_token
-  delete nextQuery.refresh_token
-  await router.replace({ path: route.path, query: nextQuery })
-
-  try {
-    await authStore.fetchMyProfile()
-  }
-  catch {
-    // Profile optional for checkout; token may still be valid for premium API.
-  }
-  return true
 }
 
 async function startCheckout() {
-  if (!authStore.isLoggedIn) {
+  if (!getAccessToken()) {
     error.value = 'Войдите в аккаунт, чтобы оплатить Premium'
     return
   }
@@ -175,8 +198,15 @@ async function startCheckout() {
 }
 
 onMounted(async () => {
-  await applyAppTokensFromQuery()
-  if (!authStore.isLoggedIn) return
-  await startCheckout()
+  try {
+    await applyAppTokensFromQuery()
+    authStore.syncTokensFromStorage()
+    if (!getAccessToken()) return
+    await startCheckout()
+  }
+  finally {
+    handoffInProgress.value = false
+    handoffSettled.value = true
+  }
 })
 </script>

@@ -4,6 +4,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.server) return
 
   const authStore = useAuthStore()
+  if (to.path === '/premium/pay' || to.path === '/premium') {
+    const { applyPremiumHandoffTokens } = await import('~/utils/premium-handoff')
+    applyPremiumHandoffTokens(to.query as Record<string, unknown>)
+  }
   authStore.syncTokensFromStorage()
 
   if ((to.path.startsWith('/app') || to.path === '/profile-fill') && !authStore.isLoggedIn) {
@@ -17,6 +21,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
       await authStore.fetchMyProfile()
     }
     catch {
+      // Payment handoff must keep the phone JWT even if profile is slow or aborted.
+      // A 401 already clears the session in the API client; do not send the user home.
+      if (to.path === '/premium/pay' || to.path === '/premium') return
       authStore.logout()
       return
     }

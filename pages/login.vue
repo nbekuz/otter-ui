@@ -275,8 +275,10 @@ import logoUrl from '~/assets/img/logo.svg'
 import { validateNewPassword } from '~/utils/password-policy'
 import { validateEmail } from '~/utils/email-policy'
 import { clearRememberedLogin, readRememberedLogin, writeRememberedLogin } from '~/utils/auth-session'
+import { applyPremiumHandoffTokens, stripHandoffTokens } from '~/utils/premium-handoff'
 
 const authStore = useAuthStore()
+const route = useRoute()
 const metrics = ['планируйте', 'контролируйте', 'фокусируйтесь', 'управляйте']
 const form = reactive({ email: '', password: '' })
 const errors = reactive({ email: '', password: '' })
@@ -325,7 +327,23 @@ function onRememberToggle() {
   persistRememberedLogin()
 }
 
+async function resumePremiumHandoff() {
+  const redirect = String(route.query.redirect || '')
+  if (!redirect.startsWith('/premium/pay')) return
+  const parsed = new URL(redirect, window.location.origin)
+  if (!applyPremiumHandoffTokens(Object.fromEntries(parsed.searchParams.entries()))) return
+  authStore.syncTokensFromStorage()
+  const clean = stripHandoffTokens(Object.fromEntries(parsed.searchParams.entries()))
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(clean)) {
+    if (value) query.set(key, String(value))
+  }
+  const suffix = query.toString()
+  await navigateTo(suffix ? `${parsed.pathname}?${suffix}` : parsed.pathname, { replace: true })
+}
+
 onMounted(() => {
+  void resumePremiumHandoff()
   flushPendingPasswordToast()
 
   const saved = readRememberedLogin()
